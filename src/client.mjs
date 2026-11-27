@@ -10,7 +10,14 @@ import {
   writeReceipt,
 } from "./storage.mjs";
 import { assert, failure, redact, secretValues } from "./errors.mjs";
-export const CLIENT_VERSION = "0.1.0";
+export const CLIENT_VERSION = "0.1.1";
+function requiresAuthorization(code) {
+  return [
+    "AUTH_REQUIRED", "AGENT_AUTH_REQUIRED", "AGENT_UNAUTHORIZED",
+    "AUTH_EXPIRED", "AGENT_AUTH_EXPIRED", "AUTH_REVOKED", "AGENT_AUTH_REVOKED",
+    "EXPIRED", "REVOKED",
+  ].includes(code);
+}
 export const ALL_SCOPES = [
   "read",
   "edit",
@@ -27,11 +34,14 @@ export const READ_METHODS = new Set([
   "draft.list",
   "draft.search",
   "draft.get",
+  "draft.overview",
+  "draft.query",
   "draft.rows",
   "task.list",
   "task.get",
   "task.actions",
   "task.estimate",
+  "videoReview.benchmarkGet",
   "batch.estimate",
   "workflow.estimate",
   "workflow.get",
@@ -87,6 +97,11 @@ export class AgentClient {
     }
     return this.hello;
   }
+  supportsMethod(method) {
+    return !!this.hello?.capabilities?.methods?.some(
+      (entry) => entry?.method === method,
+    );
+  }
   async login({
     scopes = ["read", "edit"],
     draftIds = ["*"],
@@ -102,8 +117,25 @@ export class AgentClient {
         draftIds.every((x) => typeof x === "string" && x),
       "draftIds must be an array of nonempty IDs; [] means no draft access",
     );
-    await this.connect();
-    const pending = await this.transport.request("auth.request", {
+    let existing;
+    try {
+      await this.authorize({ refresh: true });
+      existing = this.credential;
+    } catch (e) {
+      if (!requiresAuthorization(e.code)) throw e;
+    }
+    if (
+      existing &&
+      scopes.every((scope) => existing.scopes?.includes(scope)) &&
+      (existing.draftIds?.includes("*") ||
+        draftIds.every((id) => existing.draftIds?.includes(id)))
+    ) return this.publicSession(existing);
+    if (existing && this.hello?.authorization?.upgrade !== true)
+      throw failure(
+        "APP_UPGRADE_REQUIRED",
+        "The application must support authorization upgrades to expand this connection.",
+      );
+    const pending = await this.transport.request(existing ? "auth.upgrade" : "auth.request", {
       scopes,
       draftIds,
     });
@@ -114,6 +146,7 @@ export class AgentClient {
         expiresAt: pending.expiresAt,
         scopes,
         draftIds,
+        upgrade: !!existing,
         message: "在小熊AI的 Agent 连接面板核对验证码后，点击允许。",
       }),
     );
@@ -147,21 +180,24 @@ export class AgentClient {
           );
         if (result?.status === "expired")
           throw failure("AUTH_EXPIRED", "Authorization request expired");
-        if (result?.token && result?.sessionId) {
+        const credential = existing && result?.sessionId === existing.sessionId
+          ? { ...existing, ...result, token: existing.token }
+          : result;
+        if ((!existing || result?.sessionId === existing.sessionId) && credential?.token && credential?.sessionId) {
           await this.transport.request("auth.resume", {
-            sessionId: result.sessionId,
-            token: result.token,
+            sessionId: credential.sessionId,
+            token: credential.token,
           });
-          this.transport.token = result.token;
-          this.credential = result;
-          this.authenticatedTransport = this.transport;
           await saveCredential(this.home, this.descriptor.dataRoot, {
-            ...result,
+            ...credential,
             client: this.identity,
             instanceId: this.descriptor.instanceId,
             dataRoot: this.descriptor.dataRoot,
           });
-          return this.publicSession(result);
+          this.transport.token = credential.token;
+          this.credential = credential;
+          this.authenticatedTransport = this.transport;
+          return this.publicSession(credential);
         }
         throw failure("PROTOCOL_ERROR", "Invalid authorization result");
       }
@@ -220,7 +256,18 @@ export class AgentClient {
       this.authenticatedTransport = this.transport;
       return this.publicSession();
     } catch (e) {
-      if (/AUTH|GRANT|EXPIRED|REVOKED/.test(e.code || "")) {
+      if (
+        e.code === "AGENT_UNAUTHORIZED" &&
+        e.message === "Client identity differs from approved client"
+      ) {
+        this.authenticatedTransport = null;
+        this.transport.token = undefined;
+        throw failure(
+          "APP_UPGRADE_REQUIRED",
+          "The running application must load the updated host to resume this saved connection after a CLI update.",
+        );
+      }
+      if (requiresAuthorization(e.code)) {
         await deleteCredential(this.home, this.descriptor.dataRoot);
         this.credential = null;
         this.transport.token = undefined;
@@ -237,7 +284,7 @@ export class AgentClient {
         application: this.hello,
       };
     } catch (e) {
-      if (/AUTH|GRANT|EXPIRED|REVOKED/.test(e.code || ""))
+      if (requiresAuthorization(e.code))
         return {
           connected: false,
           application: this.hello,
@@ -283,7 +330,10 @@ export class AgentClient {
     }
     let result;
     try {
-      result = await this.transport.request(method, params, { write });
+      result = await this.transport.request(method, params, {
+        write,
+        ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+      });
     } catch (e) {
       if (record) {
         try {

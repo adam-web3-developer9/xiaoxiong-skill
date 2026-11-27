@@ -4,6 +4,12 @@
 
 ## 读取与编辑
 
+大草稿（如数百条分镜）优先使用轻量索引和分页读取，避免直接拉取整包超时或撑爆上下文：
+
+- `draft overview DRAFT_ID`：读取草稿元信息、`effectiveGenerationSettings`、`scopeRevision`、集合计数、`canvasSummary` 以及轻量分集目录（含各集分镜数、240 字预览，不含整集长正文）。
+- `draft query DRAFT_ID --entity shot|episode|asset|scene [--episode EP_ID] [--offset 0] [--limit 50] [--view summary|standard|full]`（也支持 `--file`）：按 `sort_order` 分页读取单类实体，`limit` 上限 200。`summary` 返回紧凑摘要；`standard` 剔除 `imageBase64`、`storyboardSplitData`、已归档历史变体和 `voiceover.words`；`full` 返回完整行。
+- `draft get DRAFT_ID --output FILE`：当宿主支持 `draft.overview` 与 `draft.query` 时，CLI 自动按页拉取并组装完整草稿写盘（进度写至 `stderr`，中途 `scopeRevision` 变化时附带 `DRAFT_CHANGED_DURING_READ` 警告）；旧宿主回退单次 `draft.get`。任何读/调用命令均可传 `--timeout MS` 调整单次传输超时。
+
 `draft rows DRAFT_ID --file entities.json` 的文件可为实体引用数组，CLI转成 `{draftId,entities}`。`draft apply` 使用应用正式 `{commandId,draftId,origin?,commands}`，修改行使用已读到的数字 `baseVersion`。禁止 `latest`、`onMissing:skip`、伪造task/migration来源。类型原文在 `contracts/commands.ts`，字段在 `editor.ts`/`model.ts`，固定于主应用基线，升级应用时重新核对。
 
 `draft create` 输入 `{draft:{...}}`；`draft copy` 输入 `{draftId,options?}`。新建/复制需要全部草稿授权，因为会产生新ID。此两个原生操作没有通用持久幂等回执，断线后必须搜索项目核实，不能盲目重试。

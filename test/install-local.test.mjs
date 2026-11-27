@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { installLocal } from "../scripts/install-local.mjs";
+
+test("official package installs a standalone CLI and bundled Skill into an isolated npm prefix", { skip: !process.env.npm_execpath && "Run through npm test to exercise the npm installer" }, async (t) => {
+  const prefix = await fs.mkdtemp(path.join(os.tmpdir(), "xiaoxiong-prefix-"));
+  t.after(() => fs.rm(prefix, { recursive: true, force: true }));
+  const installed = await installLocal({ prefix });
+  const packageRoot = path.join(prefix, process.platform === "win32" ? "node_modules" : "lib/node_modules", "@xiaoxiong-ai/agent");
+  const info = await fs.lstat(packageRoot);
+  assert.equal(info.isSymbolicLink(), false);
+  const entry = path.join(packageRoot, "bin/xiaoxiong.mjs");
+  const version = spawnSync(process.execPath, [entry, "--version"], { encoding: "utf8", cwd: prefix });
+  assert.equal(version.status, 0, version.stderr);
+  const result = JSON.parse(version.stdout);
+  assert.equal(result.result.version, installed.version);
+  assert.equal(result.result.entryPath, entry);
+  const alias = `${prefix}-alias`;
+  await fs.symlink(prefix, alias, process.platform === "win32" ? "junction" : "dir");
+  t.after(() => fs.unlink(alias));
+  const aliasEntry = path.join(alias, path.relative(prefix, entry));
+  const aliasedVersion = spawnSync(process.execPath, [aliasEntry, "--version"], { encoding: "utf8", cwd: prefix });
+  assert.equal(aliasedVersion.status, 0, aliasedVersion.stderr);
+  const aliasedResult = JSON.parse(aliasedVersion.stdout);
+  assert.equal(aliasedResult.result.version, installed.version);
+  assert.equal(aliasedResult.result.entryPath, entry);
+  const target = path.join(prefix, "installed-skill");
+  const skill = spawnSync(process.execPath, [entry, "skills", "install", "bundled", "--target", target], { encoding: "utf8", cwd: prefix });
+  assert.equal(skill.status, 0, skill.stderr);
+  assert.equal(JSON.parse(skill.stdout).result.installed, true);
+  assert.match(await fs.readFile(path.join(target, "references/installation.md"), "utf8"), /npm run install:local/);
+});

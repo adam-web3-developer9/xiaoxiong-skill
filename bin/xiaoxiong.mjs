@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { AgentClient, ALL_SCOPES } from "../src/client.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { AgentClient, ALL_SCOPES, CLIENT_VERSION } from "../src/client.mjs";
 import { METHODS } from "../src/catalog.mjs";
 import { prepareBatch } from "../src/batch.mjs";
+import { fetchDraftAssembled } from "../src/draft.mjs";
 import { exportScripts } from "../src/export.mjs";
 import { serveMcp } from "../src/mcp.mjs";
 import { assert, publicError, secretValues } from "../src/errors.mjs";
 import { stateHome, readReceipt } from "../src/storage.mjs";
 export const help = {
   name: "xiaoxiong",
-  version: "0.1.0",
+  version: CLIENT_VERSION,
   usage: "xiaoxiong [--data-root PATH] <command>",
   commands: [
     "auth login [--scopes read,edit] [--drafts *]",
@@ -31,11 +32,13 @@ export const help = {
     "skills inspect PATH",
     "skills read PATH",
     "skills resource SKILL_ROOT RELATIVE_PATH",
-    "skills install SOURCE --target DIR",
+    "skills install SOURCE|bundled --target DIR",
     "mcp",
   ],
   notes: [
-    "Run auth login and approve in the 小熊AI application. Account passwords are never requested.",
+    "Run auth status first. auth login reuses sufficient saved authorization; broader access updates the same authorization after application approval.",
+    "CLI, MCP and Codex sessions share saved authorization for the same OS user and app data root. Account passwords are never requested.",
+    "Use --version to see the installed CLI version and entry path; install the official package rather than running a Downloads source copy.",
     "Complex payloads use UTF-8 JSON --file FILE or --file - (stdin). Do not put secrets on the command line.",
     "Use --scopes read,edit,generate,export,channels.read,channels.write,channels.credentials.write only as needed.",
     "Every mutating draft.apply/task.intent payload preserves its explicit commandId/requestId. Unknown outcomes are never automatically resubmitted.",
@@ -54,6 +57,11 @@ function parse(argv) {
     "--root",
     "--target",
     "--draft",
+    "--entity",
+    "--episode",
+    "--offset",
+    "--limit",
+    "--view",
     "--status",
     "--type",
     "--capability",
@@ -63,6 +71,7 @@ function parse(argv) {
   ]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === "--version" || a === "-v") return { version: true };
     if (a === "--help" || a === "-h") return { help: true };
     if (a.startsWith("-")) {
       assert(values.has(a), "Unknown option; use --help");
@@ -115,6 +124,7 @@ export async function main(
   let payload = {};
   try {
     const parsed = parse(argv);
+    if (parsed.version) return { ok: true, result: { name: help.name, version: CLIENT_VERSION, entryPath: fileURLToPath(import.meta.url) } };
     if (parsed.help || !parsed.pos?.length) return { ok: true, result: help };
     const { flags, pos } = parsed;
     const [domain, action, id, extra] = pos;
@@ -157,7 +167,7 @@ export async function main(
         result = await mod.readSkillResource(id, extra);
       else if (action === "install") {
         assert(flags["--target"], "--target is required");
-        result = await mod.installSkill(id, flags["--target"]);
+        result = await mod.installSkill(id === "bundled" ? fileURLToPath(new URL("../skills/xiaoxiong-ai", import.meta.url)) : id, flags["--target"]);
       } else assert(false, "Unknown skills command");
       return { ok: true, result };
     }
@@ -173,9 +183,20 @@ export async function main(
         ? await saveOutput(result, flags["--output"])
         : { ok: true, result };
     }
+    let requestTimeoutMs;
+    if (flags["--timeout"] !== undefined) {
+      requestTimeoutMs = Number(flags["--timeout"]);
+      assert(
+        Number.isFinite(requestTimeoutMs) && requestTimeoutMs > 0,
+        "--timeout must be a positive number",
+      );
+    }
     client = clientFactory({
       dataRoot: flags["--data-root"],
       home: flags["--home"],
+      ...(domain !== "task" && requestTimeoutMs !== undefined
+        ? { timeoutMs: requestTimeoutMs }
+        : {}),
     });
     if (domain === "mcp") {
       await serveMcp(client, { input: stdin, output: stdout });
@@ -247,6 +268,25 @@ export async function main(
         payload[spec.id] = id;
       }
       if (flags["--draft"]) payload.draftId = flags["--draft"];
+      if (flags["--entity"]) payload.entity = flags["--entity"];
+      if (flags["--episode"]) payload.episodeId = flags["--episode"];
+      if (flags["--offset"] !== undefined) {
+        const offset = Number(flags["--offset"]);
+        assert(
+          Number.isInteger(offset) && offset >= 0,
+          "--offset must be a non-negative integer",
+        );
+        payload.offset = offset;
+      }
+      if (flags["--limit"] !== undefined) {
+        const limit = Number(flags["--limit"]);
+        assert(
+          Number.isInteger(limit) && limit >= 1 && limit <= 200,
+          "--limit must be an integer between 1 and 200",
+        );
+        payload.limit = limit;
+      }
+      if (flags["--view"]) payload.view = flags["--view"];
       if (flags["--status"]) payload.status = flags["--status"];
       if (flags["--type"]) payload.type = flags["--type"];
       if (flags["--capability"]) payload.capability = flags["--capability"];
@@ -256,14 +296,46 @@ export async function main(
       }
       if ((spec?.method || action) === "task.intent")
         assert(payload.requestId, "requestId is required");
-      result = await client.call(
-        spec?.method || action,
-        payload,
-        spec ? { write: !spec.read } : {},
-      );
+      if (
+        spec?.method === "draft.get" &&
+        flags["--output"] &&
+        typeof client.supportsMethod === "function"
+      ) {
+        if (typeof client.authorize === "function") await client.authorize();
+        if (
+          client.supportsMethod("draft.overview") &&
+          client.supportsMethod("draft.query")
+        ) {
+          result = await fetchDraftAssembled(client, payload.draftId, {
+            onProgress: (p) =>
+              stderr.write(JSON.stringify({ progress: p }) + "\n"),
+          });
+        } else {
+          result = await client.call("draft.get", payload, { write: false });
+        }
+      } else {
+        try {
+          result = await client.call(
+            spec?.method || action,
+            payload,
+            spec ? { write: !spec.read } : {},
+          );
+        } catch (e) {
+          if (e?.code === "APP_TIMEOUT" && (spec?.method || action) === "draft.get") {
+            e.details = {
+              ...e.details,
+              method: "draft.get",
+              hint: "Draft may be large. Use 'xiaoxiong draft overview <id>' + 'xiaoxiong draft query <id> --entity shot', 'xiaoxiong draft get <id> --output FILE', or pass '--timeout MS'.",
+            };
+          }
+          throw e;
+        }
+      }
     }
     if (flags["--output"]) {
-      return await saveOutput(result, flags["--output"]);
+      const saved = await saveOutput(result, flags["--output"]);
+      if (client?.warnings?.length) saved.warnings = client.warnings;
+      return saved;
     }
     return {
       ok: true,
@@ -278,7 +350,7 @@ export async function main(
 }
 if (
   process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+  import.meta.url === pathToFileURL(await fs.realpath(process.argv[1])).href
 ) {
   const result = await main(process.argv.slice(2));
   if (result) {

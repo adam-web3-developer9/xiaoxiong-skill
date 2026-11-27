@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { assert } from "./errors.mjs";
+import { fetchAllEntities } from "./draft.mjs";
 export function scriptFiles(draft, { episodeIds, source = false } = {}) {
   assert(draft && Array.isArray(draft.episodes), "Draft has no episodes");
   const selected = episodeIds ? new Set(episodeIds) : null;
@@ -34,7 +35,21 @@ export async function exportScripts(
 ) {
   assert(draftId, "draftId is required");
   assert(output, "--output directory is required for script export");
-  const draft = await client.call("draft.get", { draftId });
+  if (typeof client.authorize === "function") await client.authorize();
+  let draft;
+  if (
+    typeof client.supportsMethod === "function" &&
+    client.supportsMethod("draft.query")
+  ) {
+    const res = await fetchAllEntities(client, draftId, "episode", {
+      view: "full",
+      pageSize: 100,
+    });
+    assert(res, "Draft was not found", "AGENT_ENTITY_NOT_FOUND");
+    draft = { episodes: res.items };
+  } else {
+    draft = await client.call("draft.get", { draftId });
+  }
   const files = scriptFiles(draft, { episodeIds, source });
   assert(files.length, "No episodes selected");
   await fs.mkdir(output, { recursive: true });

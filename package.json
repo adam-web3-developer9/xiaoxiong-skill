@@ -1,6 +1,6 @@
 {
   "name": "@xiaoxiong-ai/agent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "小熊AI application-authorized Skill, CLI and MCP bridge",
   "type": "module",
   "private": true,
@@ -17,6 +17,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check.mjs",
+    "install:local": "node scripts/install-local.mjs",
     "start": "node bin/xiaoxiong.mjs",
     "mcp": "node bin/xiaoxiong.mjs mcp",
     "test:integration": "node --test test/native-contract.test.mjs test/socket.test.mjs",
@@ -25,6 +26,7 @@
   "files": [
     "bin",
     "src",
+    "scripts/install-local.mjs",
     "skills",
     "docs",
     "examples",

@@ -14,25 +14,31 @@ export function assert(value, message, code = "INVALID_ARGUMENT") {
 // Defense in depth only. The application's projection is the security boundary.
 const secretKey =
   /(?:api.?key|private.?key|secret|password|authorization|cookie|access.?token|refresh.?token|secondary.?api.?key|pollSecret|^token$|value_base64|fingerprint|credentialRef)/i;
-export function redact(value, secrets = []) {
+function redactValue(value, activeSecrets) {
   if (typeof value === "string") {
+    if (!activeSecrets.length) return value;
     let out = value;
-    for (const secret of secrets)
-      if (typeof secret === "string" && secret.length > 3)
-        out = out.split(secret).join("[redacted]");
+    for (const secret of activeSecrets) out = out.split(secret).join("[redacted]");
     return out;
   }
-  if (Array.isArray(value)) return value.map((v) => redact(v, secrets));
+  if (Array.isArray(value))
+    return value.map((v) => redactValue(v, activeSecrets));
   if (value && typeof value === "object")
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [
         k,
         secretKey.test(k) && typeof v !== "boolean"
           ? "[redacted]"
-          : redact(v, secrets),
+          : redactValue(v, activeSecrets),
       ]),
     );
   return value;
+}
+export function redact(value, secrets = []) {
+  const activeSecrets = secrets.filter(
+    (secret) => typeof secret === "string" && secret.length > 3,
+  );
+  return redactValue(value, activeSecrets);
 }
 export function secretValues(value, result = [], insideSecret = false) {
   if (typeof value === "string" && insideSecret) result.push(value);

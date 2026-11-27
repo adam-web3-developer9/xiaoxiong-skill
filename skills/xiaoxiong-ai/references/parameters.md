@@ -4,6 +4,12 @@
 
 ## 读取与编辑
 
+大草稿（如数百条分镜）优先使用 `draft overview` 与 `draft query`：
+
+- `draft overview DRAFT_ID`：返回草稿元信息、`effectiveGenerationSettings`、`scopeRevision`、`counts`、`canvasSummary` 及轻量分集目录（含各集 `shotCount`）。
+- `draft query DRAFT_ID --entity shot|episode|asset|scene [--episode EP_ID] [--offset 0] [--limit 50] [--view summary|standard|full]`（或通过 `--file` 传 `{entity,episodeId?,offset?,limit?,view?}`）：分页读取实体，`limit` 范围 `1..=200`。
+- `draft get DRAFT_ID --output FILE`：宿主支持 `draft.overview`/`draft.query` 时自动分块拉取并组装写盘；需要放宽单次请求超时时可传 `--timeout MS`。
+
 `draft rows DRAFT_ID --file entities.json` 的文件可为实体引用数组，CLI转成 `{draftId,entities}`。`draft apply` 使用应用正式 `{commandId,draftId,origin?,commands}`，修改行使用已读到的数字 `baseVersion`。禁止 `latest`、`onMissing:skip`、伪造task/migration来源。类型原文在 `commands.ts`，字段在 `editor.ts`/`model.ts`，固定于主应用基线，升级应用时重新核对。
 
 `draft create` 输入 `{draft:{...}}`；`draft copy` 输入 `{draftId,options?}`。新建/复制需要全部草稿授权，因为会产生新ID。此两个原生操作没有通用持久幂等回执，断线后必须搜索项目核实，不能盲目重试。

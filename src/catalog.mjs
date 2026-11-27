@@ -6,6 +6,8 @@ export const METHODS = {
   "draft list": { method: "draft.list", read: true },
   "draft search": { method: "draft.search", read: true, id: "query" },
   "draft get": { method: "draft.get", read: true, id: "draftId" },
+  "draft overview": { method: "draft.overview", read: true, id: "draftId" },
+  "draft query": { method: "draft.query", read: true, id: "draftId" },
   "draft rows": { method: "draft.rows", read: true, id: "draftId", file: true },
   "draft apply": { method: "draft.apply", file: true },
   "draft create": { method: "draft.create", file: true },
@@ -126,6 +128,27 @@ const defs = {
   capabilityCredentials: { ...obj, writeOnly: true },
   styleId: id("Existing style ID"),
   refImages: { type: "array", items: { type: "string" } },
+  entity: {
+    type: "string",
+    enum: ["episode", "asset", "scene", "shot"],
+    description: "Entity collection to query",
+  },
+  offset: {
+    type: "integer",
+    minimum: 0,
+    description: "Zero-based pagination offset (default 0)",
+  },
+  limit: {
+    type: "integer",
+    minimum: 1,
+    maximum: 200,
+    description: "Page size between 1 and 200 (default 50)",
+  },
+  view: {
+    type: "string",
+    enum: ["summary", "standard", "full"],
+    description: "Projection level (default summary)",
+  },
   entities: { type: "array", items: obj },
   commands: {
     type: "array",
@@ -155,6 +178,8 @@ const defs = {
 const inputs = {
   "draft.search": ["query"],
   "draft.get": ["draftId"],
+  "draft.overview": ["draftId"],
+  "draft.query": ["draftId", "entity", "episodeId?", "offset?", "limit?", "view?"],
   "draft.rows": ["draftId", "entities"],
   "draft.apply": ["commandId", "draftId", "commands", "origin?"],
   "draft.create": ["draft"],

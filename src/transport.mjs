@@ -8,7 +8,7 @@ export class Transport extends EventEmitter {
     endpoint,
     {
       timeoutMs = 30_000,
-      maxFrameBytes = 32 * 1024 * 1024,
+      maxFrameBytes = 128 * 1024 * 1024,
       socketFactory = (endpoint) => net.createConnection(endpoint),
     } = {},
   ) {
@@ -25,8 +25,8 @@ export class Transport extends EventEmitter {
     if (this.socket && !this.socket.destroyed) return;
     const socket = this.socketFactory(this.endpoint);
     this.socket = socket;
-    socket.setEncoding("utf8");
-    let buffer = "";
+    let chunks = [];
+    let bufferedBytes = 0;
     const interrupt = (code, message) => {
       for (const [id, p] of this.pending) {
         clearTimeout(p.timer);
@@ -48,25 +48,32 @@ export class Transport extends EventEmitter {
       }
     };
     socket.on("data", (chunk) => {
-      buffer += chunk;
-      if (
-        Buffer.byteLength(buffer) > this.maxFrameBytes &&
-        !buffer.includes("\n")
-      ) {
-        interrupt(
-          "PROTOCOL_ERROR",
-          "Application response exceeds transport limit",
-        );
-        socket.destroy();
-        return;
-      }
-      let n;
-      while ((n = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, n);
-        buffer = buffer.slice(n + 1);
+      const buf = Buffer.isBuffer(chunk)
+        ? chunk
+        : Buffer.from(String(chunk), "utf8");
+      let start = 0;
+      let nl;
+      while ((nl = buf.indexOf(0x0a, start)) >= 0) {
+        const piece = buf.subarray(start, nl);
+        const lineBytes = bufferedBytes + piece.length;
+        if (lineBytes > this.maxFrameBytes) {
+          chunks = [];
+          bufferedBytes = 0;
+          interrupt(
+            "PROTOCOL_ERROR",
+            "Application response exceeds transport limit",
+          );
+          socket.destroy();
+          return;
+        }
+        const lineBuf =
+          chunks.length > 0 ? Buffer.concat([...chunks, piece], lineBytes) : piece;
+        chunks = [];
+        bufferedBytes = 0;
+        start = nl + 1;
         let value;
         try {
-          value = JSON.parse(line);
+          value = JSON.parse(lineBuf.toString("utf8"));
         } catch {
           interrupt("PROTOCOL_ERROR", "Invalid application response");
           socket.destroy();
@@ -93,6 +100,21 @@ export class Transport extends EventEmitter {
           p.reject(
             failure("PROTOCOL_ERROR", "Invalid application response envelope"),
           );
+      }
+      if (start < buf.length) {
+        const tail = buf.subarray(start);
+        bufferedBytes += tail.length;
+        if (bufferedBytes > this.maxFrameBytes) {
+          chunks = [];
+          bufferedBytes = 0;
+          interrupt(
+            "PROTOCOL_ERROR",
+            "Application response exceeds transport limit",
+          );
+          socket.destroy();
+          return;
+        }
+        chunks.push(tail);
       }
     });
     socket.on("error", () =>
