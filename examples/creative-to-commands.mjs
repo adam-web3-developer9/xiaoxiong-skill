@@ -36,7 +36,12 @@ export function creativeToCommands(input, { commandId, draftId, windowId }) {
             obj[key] <= 0
           )
             throw new Error("duration must be positive");
-        } else if (key !== "storyboardBoards" && key !== "cutPlan")
+        } else if (
+          key !== "storyboardBoards" &&
+          key !== "cutPlan" &&
+          key !== "requiredAssets" &&
+          key !== "negativePrompt"
+        )
           required(obj[key], key);
         result[key] = obj[key];
       }
@@ -66,6 +71,8 @@ export function creativeToCommands(input, { commandId, draftId, windowId }) {
       "narration",
       "duration",
       "videoPrompt",
+      "negativePrompt",
+      "requiredAssets",
       "storyboardBoards",
       "cutPlan",
     ]);

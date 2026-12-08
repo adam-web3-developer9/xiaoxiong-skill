@@ -5,7 +5,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { AgentClient, ALL_SCOPES, CLIENT_VERSION } from "../src/client.mjs";
 import { METHODS } from "../src/catalog.mjs";
 import { prepareBatch } from "../src/batch.mjs";
-import { fetchDraftAssembled } from "../src/draft.mjs";
+import { fetchAllEntities, fetchDraftAssembled } from "../src/draft.mjs";
+import { checkPromptCommands, packCreativeToCommands } from "../src/creative.mjs";
 import { exportScripts } from "../src/export.mjs";
 import { serveMcp } from "../src/mcp.mjs";
 import { assert, publicError, secretValues } from "../src/errors.mjs";
@@ -21,7 +22,24 @@ export const help = {
     "doctor",
     "capabilities",
     "batch prepare --file selection.json [--output batch.json] (local only)",
-    ...Object.keys(METHODS).filter((x) => x !== "capabilities"),
+    "draft pack-creative DRAFT_ID --file creative.json [--output commands.json]",
+    "draft check-prompts DRAFT_ID --file commands.json",
+    "draft context DRAFT_ID [--episode EP_ID] [--shots id1,id2]",
+    "review status DRAFT_ID [--episode EP_ID] [--shots id1,id2] [--only-issues]",
+    "review run --file payload.json",
+    "review acknowledge --file payload.json",
+    "review dismiss --file payload.json",
+    ...Object.keys(METHODS).filter(
+      (x) =>
+        ![
+          "capabilities",
+          "draft context",
+          "review status",
+          "review run",
+          "review acknowledge",
+          "review dismiss",
+        ].includes(x),
+    ),
     "export script --file selection.json --output DIRECTORY",
     "export jianying --file intent.json",
     "export comic --file intent.json",
@@ -59,6 +77,7 @@ function parse(argv) {
     "--draft",
     "--entity",
     "--episode",
+    "--shots",
     "--offset",
     "--limit",
     "--view",
@@ -69,18 +88,24 @@ function parse(argv) {
     "--timeout",
     "--output",
   ]);
+  const booleans = new Set(["--only-issues"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--version" || a === "-v") return { version: true };
     if (a === "--help" || a === "-h") return { help: true };
     if (a.startsWith("-")) {
-      assert(values.has(a), "Unknown option; use --help");
-      assert(
-        argv[i + 1] !== undefined && !argv[i + 1].startsWith("--"),
-        `Missing value for ${a}`,
-      );
-      assert(!Object.hasOwn(flags, a), `Duplicate option ${a}`);
-      flags[a] = argv[++i];
+      if (booleans.has(a)) {
+        assert(!Object.hasOwn(flags, a), `Duplicate option ${a}`);
+        flags[a] = true;
+      } else {
+        assert(values.has(a), "Unknown option; use --help");
+        assert(
+          argv[i + 1] !== undefined && !argv[i + 1].startsWith("--"),
+          `Missing value for ${a}`,
+        );
+        assert(!Object.hasOwn(flags, a), `Duplicate option ${a}`);
+        flags[a] = argv[++i];
+      }
     } else pos.push(a);
   }
   return { flags, pos };
@@ -137,7 +162,9 @@ export async function main(
           : action === "list"
             ? 2
             : 3
-        : domain === "receipt" || (domain === "task" && action === "wait")
+        : domain === "receipt" ||
+            (domain === "task" && action === "wait") ||
+            (domain === "draft" && ["pack-creative", "check-prompts"].includes(action))
           ? 3
           : ["mcp", "doctor", "capabilities"].includes(domain)
             ? 1
@@ -250,6 +277,42 @@ export async function main(
         timeoutMs: Number(flags["--timeout"] || 1800000),
         onProgress: (p) => stderr.write(JSON.stringify({ task: p }) + "\n"),
       });
+    } else if (domain === "draft" && (action === "pack-creative" || action === "check-prompts")) {
+      assert(id, "draftId is required");
+      payload = await jsonInput(flags["--file"], stdin);
+      if (typeof client.authorize === "function") await client.authorize();
+      const fetched = await fetchAllEntities(client, id, "asset", { view: "full" });
+      const draftAssets = Array.isArray(fetched?.items) ? fetched.items : [];
+      if (action === "check-prompts") {
+        result = checkPromptCommands(payload, draftAssets);
+      } else {
+        const packed = packCreativeToCommands(
+          payload,
+          {
+            commandId: payload.commandId || `cmd-creative-${Date.now()}`,
+            draftId: id,
+            windowId: payload.windowId || "agent:creative",
+            normalizeSyntax: payload.normalizeSyntax !== false,
+          },
+          draftAssets,
+        );
+        if (flags["--output"]) {
+          await fs.writeFile(
+            flags["--output"],
+            JSON.stringify(packed.request, null, 2) + "\n",
+            { flag: "wx", mode: 0o600 },
+          );
+          return {
+            ok: true,
+            result: {
+              savedTo: path.resolve(flags["--output"]),
+              commandId: packed.request.commandId,
+              report: packed.report,
+            },
+          };
+        }
+        result = packed;
+      }
     } else {
       const key =
         domain === "capabilities" ? "capabilities" : `${domain} ${action}`;
@@ -270,6 +333,15 @@ export async function main(
       if (flags["--draft"]) payload.draftId = flags["--draft"];
       if (flags["--entity"]) payload.entity = flags["--entity"];
       if (flags["--episode"]) payload.episodeId = flags["--episode"];
+      if (flags["--shots"] !== undefined) {
+        const shots = flags["--shots"]
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        assert(shots.length > 0, "--shots must contain at least one shot ID");
+        payload.shotIds = shots;
+      }
+      if (flags["--only-issues"]) payload.onlyIssues = true;
       if (flags["--offset"] !== undefined) {
         const offset = Number(flags["--offset"]);
         assert(
@@ -296,6 +368,11 @@ export async function main(
       }
       if ((spec?.method || action) === "task.intent")
         assert(payload.requestId, "requestId is required");
+      if ((spec?.method || action) === "videoReview.run") {
+        assert(payload.draftId, "draftId is required");
+        assert(payload.requestId, "requestId is required");
+        assert(payload.mode, "mode is required");
+      }
       if (
         spec?.method === "draft.get" &&
         flags["--output"] &&

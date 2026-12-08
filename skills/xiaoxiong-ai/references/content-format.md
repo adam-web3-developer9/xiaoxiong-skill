@@ -32,21 +32,21 @@
 
 `cutPlan`、`directorPlan`、`visualBeatPlan`、`storyboardSplitData`、格数规划等应用内部流程数据均可不提供。没有这些字段，也不要为了导入而编造、补齐或重新生成。外部 Skill 已提供且正式字段支持的数据可以保留。
 
-## 提示词：正文自定，引用资产使用应用标记
+## 提示词：正文自定，兼容 5 种主流资产引用写法
 
-故事板提示词写入 `storyboardBoards[].imagePrompt`，以 `boardId` 标识板号；视频提示词写入本条分镜的 `videoPrompt`。正文的语言、章节、镜头写法和故事板排版由外部 Skill 决定。
+故事板提示词写入 `storyboardBoards[].imagePrompt`，以 `boardId` 标识板号；视频提示词写入本条分镜的 `videoPrompt`；负面词写入 `negativePrompt`（保持极简，不写剧情道具词根）；分镜所需资产清单写入 `requiredAssets`（`{ characters, scenes, items, symbols, voices, videos }`）。正文的语言、章节、镜头写法和故事板排版完全由外部 Skill 决定。
 
-**需要应用匹配并上传的资产，在提示词对应位置使用 `{类型:资产名称}`。** 常用写法：
+**支持 5 种主流资产引用写法（小熊AI 新版原生解析与 `xiaoxiong draft pack-creative` 均兼容）：**
 
-| 用途 | 写法 |
-| --- | --- |
-| 角色图片 | `{角色:林夏}` |
-| 场景图片 | `{场景:老书店}` |
-| 道具图片 | `{道具:旧信}`（也支持 `{物品:旧信}`） |
-| 视觉符号图片 | `{符号:家族徽记}` |
-| 视频中的角色音色 | `{音色:林夏音色}` |
+| 主流写法 | 示例 | 说明 |
+| --- | --- | --- |
+| 小熊AI 原生花括号 | `{角色:林夏}`、`{场景:老书店}`、`{物品:旧信}`、`{道具:旧信}`、`{视觉符号:家族徽记}`、`{音色:林夏音色}` | 内部标准形式，所有版本兼容 |
+| 老李 / 短剧 Skill 前缀 | `@CHR-林夏`、`@SCN-老书店`、`@PRP-旧信`、`@SYM-家族徽记`、`@AUD-林夏音色`、`@角色:林夏` | 紧随纯 `（图N）` / `（参考图N）` 会自动剥离并按实际附件重编号 |
+| 老李挂载目录写法 | `@//chr/ - 林夏`、`@//scn/ - 老书店`、`@//prp/ - 旧信` | 直接映射类型与名称 |
+| 方括号类型写法 | `[角色:林夏]`、`[道具:旧信]`、`[CHR-林夏]`、`[PRP-旧信]` | 不影响 `[镜头1]` / `[SFX: ...]` 等非资产标记 |
+| 极简 `@名称` 提及 | `@林夏`、`@老书店`、`@旧信` | 按草稿真实资产名/别名精确匹配（不误伤邮箱与未登记 `@词`） |
 
-名称对应草稿资产的实际名称或已登记别名；先通过 `draft get` / `draft rows` 读取资产和候选素材。引用图片的资产需要有实际图片素材，引用音色需要有相应音频或音色设置；只有资产文字描述不会变成已上传文件。
+名称对应草稿资产的实际名称或已登记别名；先通过 `draft overview` + `draft query DRAFT_ID --entity asset` 读取资产和候选素材。引用图片的资产需要有实际图片素材，引用音色需要有相应音频或音色设置；只有资产文字描述不会变成已上传文件。**纯裸 `图1` / `参考图4`（不带资产名）无法反推对应资产，写入前可通过 `xiaoxiong draft pack-creative` / `xiaoxiong draft check-prompts` 自动体检并一键归一为 `{类型:正式资产名}`。**
 
 应用按引用匹配素材，按当前渠道整理并上传，然后把这些标记转换成真实参考编号。不要自行猜测 `图片1`、`参考图1`、`<Picture 1>` 或上传地址；编号由实际提交的素材顺序决定。可选 `requiredAssetIds` 也会参与素材选择；正文里的标记用于明确对象与附件的对应关系。
 
@@ -84,9 +84,16 @@
 
 这些文件是字段阅读参考；实际可用操作以已连接应用的能力目录为准。直接读取现有数据用 `draft get` / `draft rows`。不把应用内部字段格式变成外部提示词正文模板。
 
-## 保存和提交
+## 保存、预检与提交
 
-通过正式 `draft apply` 使用 `insertEpisodes` / `insertShots` 创建，或用当前数字 `baseVersion` 执行 `patchEpisode` / `patchShot` / `patchShotBoard` 修改。已有提示词不要用 `imagePrompt` / `videoPrompt` 生成动作覆盖。
+写入前推荐使用本地打包/预检命令（只读、不拦截 `draft apply`）：
+
+```sh
+xiaoxiong draft pack-creative DRAFT_ID --file creative.json --output commands.json
+xiaoxiong draft check-prompts DRAFT_ID --file commands.json
+```
+
+通过正式 `draft apply` 使用 `insertEpisodes` / `insertShots` 创建，或用当前数字 `baseVersion` 执行 `patchEpisode` / `patchShot` / `patchShotBoard` 修改（`creative.json` 中单条分镜带 `baseVersion` 时 `pack-creative` 会自动生成 `patchShot`）。已有提示词不要用 `imagePrompt` / `videoPrompt` 生成动作覆盖。
 
 用户要求实际生成时，从 `task actions` 中选择 `shotImage`（用已存故事板提示词生图）或 `shotVideo`（用已存视频提示词生视频）。例如单条故事板任务：
 

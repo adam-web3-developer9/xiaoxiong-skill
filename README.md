@@ -45,7 +45,7 @@ xiaoxiong skills install bundled --target /your/project/.opencode/skills/xiaoxio
 
 这是本地复制，不运行第三方脚本，不覆盖已有目标目录。更新已有 Skill 时按宿主工具的 Skill 更新方式同步本包的 `skills/xiaoxiong-ai`。其他创作Skill可并用，操作Skill负责通过应用保存结果。Skill能导入与所有依赖能运行是不同状态，见 [Skill管理](docs/skills.md)。
 
-外部创作采用 [最小交付约定](skills/xiaoxiong-ai/references/content-format.md)：每条分镜提供剧本内容和秒数即可，内部切分数据可缺省；剧本排版只作推荐，故事板/视频提示词由外部 Skill 编写，只需按应用语法引用要上传的资产。
+外部创作采用 [最小交付约定](skills/xiaoxiong-ai/references/content-format.md)：每条分镜提供剧本内容和秒数即可，内部切分数据可缺省；剧本排版只作推荐，故事板/视频提示词由外部 Skill 编写，支持 `{角色:名}`、`@CHR-名`/`@SCN-名`/`@PRP-名`/`@SYM-名`/`@AUD-名`、`@//chr/ - 名`、`[角色:名]` 与 `@名` 共 5 种主流资产引用写法，写入前可用 `draft pack-creative` / `draft check-prompts` 自动对齐并核对资产与拍数。
 
 ## 可选 MCP
 
@@ -77,6 +77,8 @@ xiaoxiong draft list
 xiaoxiong draft search 项目关键词
 xiaoxiong draft get DRAFT_ID
 xiaoxiong draft rows DRAFT_ID --file entities.json
+xiaoxiong draft pack-creative DRAFT_ID --file creative.json --output commands.json
+xiaoxiong draft check-prompts DRAFT_ID --file commands.json
 xiaoxiong draft apply --file commands.json
 xiaoxiong task actions
 xiaoxiong task estimate --file intent.json

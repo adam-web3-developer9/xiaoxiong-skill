@@ -4,7 +4,15 @@ import fs from "node:fs/promises";
 import { METHODS } from "../src/catalog.mjs";
 import { READ_METHODS } from "../src/client.mjs";
 import { scriptFiles } from "../src/export.mjs";
-const POST_BASELINE_METHODS = ["draft.overview", "draft.query"];
+const POST_BASELINE_METHODS = [
+  "draft.overview",
+  "draft.query",
+  "draft.context",
+  "videoReview.status",
+  "videoReview.run",
+  "videoReview.acknowledge",
+  "videoReview.dismiss",
+];
 function parseRustMethods(source) {
   const block = source.match(/const METHODS:[\s\S]*?=\s*&\[([\s\S]*?)\];/)[1];
   return [...block.matchAll(/\("([^"]+)",\s*"[^"]+"\)/g)].map((m) => m[1]);
