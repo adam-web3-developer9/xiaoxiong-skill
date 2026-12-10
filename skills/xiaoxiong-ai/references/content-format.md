@@ -32,6 +32,13 @@
 
 `cutPlan`、`directorPlan`、`visualBeatPlan`、`storyboardSplitData`、格数规划等应用内部流程数据均可不提供。没有这些字段，也不要为了导入而编造、补齐或重新生成。外部 Skill 已提供且正式字段支持的数据可以保留。
 
+## 画风与资产提示词配合
+
+先调用 `xiaoxiong draft context DRAFT_ID` 读取 `draft.style`（含生效画风的 `id`、`name`、`library`、`source`、`prompt`、`prefix`、`suffix`、`tags`、`refImages`、`useStyleReferenceForAssetImages`、`missingStyleId`）、`draft.videoStylePrompt` 与 `draft.activeModels`；需要浏览全部官方预置与自定义画风时调用 `xiaoxiong style list [--library all|global|comic]`。
+
+- **资产生图（`assetImage` / `assetImages`）**：提交时宿主会自动拼装当前草稿生效画风的 `prompt` / `prefix` / `suffix` 以及 `projectGuidance`，并自动识别 `asset.prompt` 中的显式排版关键词（如 `八格拼版`、`五宫格`、`四宫格`、`三视图`、`角色设定表`、`场景设定图`）和比例（如 `3:2`、`16:9`、`1:1`）——命中时跳过默认资产后缀并直接采用该比例。因此资产 `prompt` 应顺应草稿已选画风的媒介基底（如 3D / 2D / 真人），不要写相互冲突的风格词，也不必重复粘贴整段画风库长文。
+- **资产扩展字段**：角色变体填写 `canonicalName`、`variantName`、`parentAssetId`；场景空间站位填写 `spatialLayout`；音色卡使用 `type: "voice"` 并填写 `description` / `voiceSetting` / `voiceDesignPrompt`。通过 `pack-creative` 打包时，资产项带 `baseVersion` 会自动生成 `patchAsset`。
+
 ## 提示词：正文自定，兼容 5 种主流资产引用写法
 
 故事板提示词写入 `storyboardBoards[].imagePrompt`，以 `boardId` 标识板号；视频提示词写入本条分镜的 `videoPrompt`；负面词写入 `negativePrompt`（保持极简，不写剧情道具词根）；分镜所需资产清单写入 `requiredAssets`（`{ characters, scenes, items, symbols, voices, videos }`）。正文的语言、章节、镜头写法和故事板排版完全由外部 Skill 决定。

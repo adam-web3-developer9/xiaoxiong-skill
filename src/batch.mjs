@@ -13,6 +13,18 @@ export const STORYBOARD_MODES = {
   greedy15: { storyboardDuration: 15, storyboardForceMax: true, storyboardGreedy: true },
   greedy30: { storyboardDuration: 30, storyboardForceMax: true, storyboardGreedy: true },
 };
+export function parseStoryboardMode(mode) {
+  const raw = String(mode ?? "max15").trim();
+  const match = /^(max|greedy)(\d+)$/.exec(raw);
+  assert(match, "storyboardMode must be max<N> or greedy<N> where N is an integer >= 3");
+  const duration = Number(match[2]);
+  assert(Number.isSafeInteger(duration) && duration >= 3, "storyboardMode duration must be an integer >= 3");
+  return {
+    storyboardDuration: duration,
+    storyboardForceMax: true,
+    storyboardGreedy: match[1] === "greedy",
+  };
+}
 
 /** Prepare a new batch request locally; this does not submit or estimate it. */
 export function prepareBatch(config) {
@@ -25,7 +37,7 @@ export function prepareBatch(config) {
   assert(Array.isArray(config.stageKeys) && config.stageKeys.length > 0 &&
     config.stageKeys.every((s) => BATCH_STAGES.includes(s)), "stageKeys must contain supported batch stages");
   const mode = config.storyboardMode ?? "max15";
-  assert(Object.hasOwn(STORYBOARD_MODES, mode), "storyboardMode must be max15, max30, greedy15 or greedy30");
+  const storyboardModeSettings = parseStoryboardMode(mode);
   assert(config.storyboardEnabled === undefined || typeof config.storyboardEnabled === "boolean",
     "storyboardEnabled must be a boolean when supplied");
   const stageKeys = BATCH_STAGES.filter((stage) => config.stageKeys.includes(stage) &&
@@ -41,7 +53,7 @@ export function prepareBatch(config) {
       updatedAt: now,
       episodeIds: config.episodes.map((e) => e.id),
       stageKeys,
-      ...STORYBOARD_MODES[mode],
+      ...storyboardModeSettings,
       ...(config.storyboardEnabled === undefined ? {} : { storyboardEnabled: config.storyboardEnabled }),
       episodes: Object.fromEntries(config.episodes.map((episode) => [episode.id, {
         episodeId: episode.id,
@@ -68,7 +80,7 @@ export const batchRunSchema = {
     updatedAt: { type: "number" },
     episodeIds: { type: "array", items: savedId, minItems: 1, uniqueItems: true },
     stageKeys: { type: "array", items: { enum: BATCH_STAGES }, uniqueItems: true },
-    storyboardDuration: { enum: [15, 30] },
+    storyboardDuration: { type: "integer", minimum: 3 },
     storyboardForceMax: { type: "boolean" },
     storyboardGreedy: { type: "boolean" },
     storyboardEnabled: { type: "boolean" },

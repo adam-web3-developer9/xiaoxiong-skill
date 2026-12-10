@@ -24,7 +24,8 @@ export const help = {
     "batch prepare --file selection.json [--output batch.json] (local only)",
     "draft pack-creative DRAFT_ID --file creative.json [--output commands.json]",
     "draft check-prompts DRAFT_ID --file commands.json",
-    "draft context DRAFT_ID [--episode EP_ID] [--shots id1,id2]",
+    "draft context DRAFT_ID [--episode EP_ID] [--shots id1,id2] [--no-episode-text] [--only-focused-assets]",
+    "style list [--library all|global|comic]",
     "review status DRAFT_ID [--episode EP_ID] [--shots id1,id2] [--only-issues]",
     "review run --file payload.json",
     "review acknowledge --file payload.json",
@@ -34,6 +35,7 @@ export const help = {
         ![
           "capabilities",
           "draft context",
+          "style list",
           "review status",
           "review run",
           "review acknowledge",
@@ -84,11 +86,12 @@ function parse(argv) {
     "--status",
     "--type",
     "--capability",
+    "--library",
     "--interval",
     "--timeout",
     "--output",
   ]);
-  const booleans = new Set(["--only-issues"]);
+  const booleans = new Set(["--only-issues", "--no-episode-text", "--only-focused-assets"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--version" || a === "-v") return { version: true };
@@ -342,6 +345,9 @@ export async function main(
         payload.shotIds = shots;
       }
       if (flags["--only-issues"]) payload.onlyIssues = true;
+      if (flags["--no-episode-text"]) payload.includeEpisodeText = false;
+      if (flags["--only-focused-assets"]) payload.includeAllAssets = false;
+      if (flags["--library"]) payload.library = flags["--library"];
       if (flags["--offset"] !== undefined) {
         const offset = Number(flags["--offset"]);
         assert(

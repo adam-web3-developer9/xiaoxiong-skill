@@ -6,9 +6,19 @@
 
 大草稿（如数百条分镜）优先使用 `draft overview` 与 `draft query`：
 
-- `draft overview DRAFT_ID`：返回草稿元信息、`effectiveGenerationSettings`、`scopeRevision`、`counts`、`canvasSummary` 及轻量分集目录（含各集 `shotCount`）。
+- `draft context DRAFT_ID [--episode EP_ID] [--shots id1,id2] [--no-episode-text] [--only-focused-assets]`：返回高信噪比创作上下文，包括合并全局默认后的生效项目设置（`aspectRatio`、`videoPromptRule`、`storyboardEnabled`、`storyboardTargetDuration`、`storyboardGreedy`、完整 `style` 对象、`videoStylePrompt`、`projectGuidance`、`activeModels`、`directorStylePlugin`、`scriptInfo`）、剧集摘要与聚焦集剧本、精简资产目录（含 `revision`/`variantName`/`spatialLayout`/`hasPrompt`/`hasMedia`）及聚焦分镜（含 `visualDescription`/`storyboardBoards`/`videoPrompt`/`requiredAssets`）。
+- `draft overview DRAFT_ID`：返回草稿元信息、`effectiveGenerationSettings`（含合并后的 `storyboardTargetDuration`/`storyboardGreedy`/`storyboardEnabled`/`aspectRatio`/`videoPromptRule`/`style`/`videoStylePrompt`/`projectGuidance`/`activeModels`）、`scopeRevision`、`counts`、`canvasSummary` 及轻量分集目录（含各集 `shotCount`）。
 - `draft query DRAFT_ID --entity shot|episode|asset|scene [--episode EP_ID] [--offset 0] [--limit 50] [--view summary|standard|full]`（或通过 `--file` 传 `{entity,episodeId?,offset?,limit?,view?}`）：分页读取实体，`limit` 范围 `1..=200`。
 - `draft get DRAFT_ID --output FILE`：宿主支持 `draft.overview`/`draft.query` 时自动分块拉取并组装写盘；需要放宽单次请求超时时可传 `--timeout MS`。
+- `draft pack-creative DRAFT_ID --file creative.json [--output commands.json]` / `draft check-prompts DRAFT_ID --file commands.json`：本地只读打包与预检（保留资产扩展字段、支持资产与分镜 `baseVersion` 自动转 `patchAsset`/`patchShot`、归一 5 种资产引用写法）。
+
+## 画风与审片
+
+- `style list [--library all|global|comic]`：返回合并随包官方预置与本机自定义的完整画风列表，每项含 `id`、`name`、`library`、`isDefault`、`builtin`、`prompt`、`prefix`、`suffix`、`tags`、`refImages`、`useStyleReferenceForAssetImages`、`generationPrompt`。不传 `--library` 默认返回 `all`（`global` + `comic`）。
+- `style refs --file payload.json`：输入 `{styleId, refImages, library?: "global"|"comic"}`，支持更新自定义画风与官方预置画风的参考图。
+- `review status DRAFT_ID [--episode EP_ID] [--shots id1,id2] [--only-issues]`：只读查询 AI 审片结果、本机校验、ASR 对白与 2fps 抽帧拼图 `sheetPaths`。
+- `review run --file payload.json`：输入 `{draftId, requestId, mode, shotIds?, reviewKeys?, limit?}`，`mode="local"` 免费（`edit` 权限），其余 AI 复审模式收费（`generate` 权限）。
+- `review acknowledge --file payload.json` / `review dismiss --file payload.json`：人工通过后归档疑点或忽略/恢复误报。
 
 `draft rows DRAFT_ID --file entities.json` 的文件可为实体引用数组，CLI转成 `{draftId,entities}`。`draft apply` 使用应用正式 `{commandId,draftId,origin?,commands}`，修改行使用已读到的数字 `baseVersion`。禁止 `latest`、`onMissing:skip`、伪造task/migration来源。类型原文在 `commands.ts`，字段在 `editor.ts`/`model.ts`，固定于主应用基线，升级应用时重新核对。
 

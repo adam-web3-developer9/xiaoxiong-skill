@@ -90,6 +90,32 @@ test("CLI routes draft context and review status flags cleanly", async () => {
   });
   assert.equal(badShots.ok, false);
   assert.equal(badShots.error.code, "INVALID_ARGUMENT");
+
+  const compactCtx = await cliMain(
+    ["draft", "context", "draft-1", "--episode", "ep-2", "--no-episode-text", "--only-focused-assets"],
+    { clientFactory: () => client },
+  );
+  assert.equal(compactCtx.ok, true);
+  assert.deepEqual(client.calls[2], {
+    method: "draft.context",
+    params: {
+      draftId: "draft-1",
+      episodeId: "ep-2",
+      includeEpisodeText: false,
+      includeAllAssets: false,
+    },
+    options: { write: false },
+  });
+
+  const styleRes = await cliMain(["style", "list", "--library", "comic"], {
+    clientFactory: () => client,
+  });
+  assert.equal(styleRes.ok, true);
+  assert.deepEqual(client.calls[3], {
+    method: "style.list",
+    params: { library: "comic" },
+    options: { write: false },
+  });
 });
 
 test("CLI routes review run, acknowledge, and dismiss via JSON payloads and enforces run requestId", async () => {

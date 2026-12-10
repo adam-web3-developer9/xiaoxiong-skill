@@ -41,7 +41,7 @@ export type DataCommand =
   | { op: 'replaceScenes'; scenes: ScriptScene[] }
   | { op: 'insertScenes'; scenes: ScriptScene[]; afterSceneId: string | null }
   | { op: 'deleteScenes'; sceneIds: string[] }
-  | { op: 'updateEpisodeManifest'; episodeId: string; setAiAssetIds?: string[]; include?: string[]; exclude?: string[]; unmatched?: unknown[] }
+  | { op: 'updateEpisodeManifest'; episodeId: string; setAiAssetIds?: string[]; include?: string[]; exclude?: string[]; unexclude?: string[]; clear?: boolean; unmatched?: unknown[] }
   | { op: 'resetEpisodeDerivations'; episodeId: string; baseVersion: BaseVersion }
   /** replaceSource：同一 source 的旧候选先摘掉（去水印版取代上一版）。 */
   | { op: 'addMediaVariant'; subject: MediaSubject; variant: MediaVariant; select: boolean; replaceSource?: string }

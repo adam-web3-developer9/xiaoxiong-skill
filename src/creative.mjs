@@ -452,15 +452,49 @@ export function packCreativeToCommands(input, { commandId, draftId, windowId = "
   }
 
   if (assetsInput.length) {
-    const assets = assetsInput.map((a) => {
-      if (!a?.id || !a?.name || !a?.type) throw new Error("Each asset requires id, name, and type");
-      const row = { id: String(a.id), name: String(a.name), type: String(a.type) };
-      if (a.description !== undefined) row.description = String(a.description);
-      if (a.prompt !== undefined) row.prompt = String(a.prompt);
+    const newAssets = [];
+    for (const a of assetsInput) {
+      if (!a || typeof a !== "object") throw new Error("Each asset must be an object");
+      const isPatch = a.baseVersion !== undefined && a.baseVersion !== null;
+      if (!a.id || !String(a.id).trim()) throw new Error("Each asset requires id");
+      if (!isPatch && (!a.name || !a.type)) throw new Error("Each new asset requires id, name, and type");
+      const row = {};
+      if (a.name !== undefined) row.name = String(a.name);
+      if (a.type !== undefined) row.type = String(a.type);
+      for (const strField of [
+        "canonicalName",
+        "variantName",
+        "parentAssetId",
+        "description",
+        "prompt",
+        "scope",
+        "firstSeenEpisodeId",
+        "episodeId",
+        "voiceSetting",
+        "voiceDesignPrompt",
+        "visualKind",
+        "characterForm",
+      ]) {
+        if (a[strField] !== undefined) row[strField] = String(a[strField]);
+      }
       if (Array.isArray(a.aliases)) row.aliases = a.aliases.map(String);
-      return row;
-    });
-    commands.push({ op: "insertAssets", assets });
+      if (a.spatialLayout !== undefined && a.spatialLayout !== null && typeof a.spatialLayout === "object") {
+        row.spatialLayout = a.spatialLayout;
+      }
+      if (isPatch) {
+        commands.push({
+          op: "patchAsset",
+          assetId: String(a.id),
+          fields: row,
+          baseVersion: a.baseVersion,
+        });
+      } else {
+        newAssets.push({ id: String(a.id), ...row });
+      }
+    }
+    if (newAssets.length) {
+      commands.push({ op: "insertAssets", assets: newAssets });
+    }
   }
 
   const insertsByEpisode = new Map();

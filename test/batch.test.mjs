@@ -50,12 +50,14 @@ test("no-board selection skips board-only steps and all four storyboard modes ke
   for (const [mode, duration, greedy] of [
     ["max15", 15, false], ["max30", 30, false],
     ["greedy15", 15, true], ["greedy30", 30, true],
+    ["max20", 20, false], ["greedy12", 12, true],
   ]) {
     const { run } = prepareBatch({ ...selection, storyboardMode: mode });
     assert.equal(run.storyboardDuration, duration);
     assert.equal(run.storyboardGreedy, greedy);
     assert.equal(run.storyboardForceMax, true);
   }
+  assert.throws(() => prepareBatch({ ...selection, storyboardMode: "max2" }));
 });
 
 test("CLI prepares offline and its saved output feeds estimate/start without wrapping or changing runId", async (t) => {

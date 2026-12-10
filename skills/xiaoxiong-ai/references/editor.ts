@@ -5,8 +5,8 @@
 import type { ContinuityState, EpisodeAssetManifest, EpisodeSpeakerAssetIssueRecord, MediaVariant, PromoEpisodeConfig, Shot } from './model';
 import type { VideoContentRejection } from '../batch/pipeline';
 
-// 分镜上限只剩最大15s / 最大30s（固定秒数的 10s / 15s 两项 2026-09-24 删掉）；贪心15s / 贪心30s 复用同一个数当容器上限。
-export type StoryboardTargetDuration = 15 | 30;
+// 分镜上限支持 15s / 30s 及任意 ≥3 秒自定义整数；贪心模式复用同一个数当容器上限。
+export type StoryboardTargetDuration = number;
 
 export type ExtractableAssetType = 'character' | 'scene' | 'item' | 'symbol' | 'voice';
 
@@ -83,6 +83,17 @@ export type EditableShot = Shot & {
    * at 之后成功的重推任务会记下完成时刻 / 故事板张号；出片后整笔清掉。count 是连续违规次数。
    */
   videoContentRejection?: VideoContentRejection;
+  jianyingIntroPlacement?: {
+    clips: {
+      dialogueScope?: string;
+      cacheKey?: string;
+      videoId: string;
+      sourceStartSeconds: number;
+      sourceEndSeconds: number;
+      speakers: string[];
+      placements: { speaker: string; x: number; y: number; atSeconds: number }[];
+    }[];
+  };
   /**
    * 配音导演 → 逐画格语音合成的写入计划（宿主写，流程 `comicVoiceDirection`）：`at` 写入时刻、`directTaskId` 导演任务号，
    * `taskTemplate` 是 `tts:<shotId>` 步入队用的现成任务载荷（不带密钥），TTS 成功后由宿主摘掉。

@@ -98,6 +98,15 @@ const defs = {
     type: "boolean",
     description: "Include all draft assets instead of episode-scoped assets (default true)",
   },
+  includeEpisodeText: {
+    type: "boolean",
+    description: "Include focused episode script text (default true; pass false to save tokens when inspecting shots)",
+  },
+  library: {
+    type: "string",
+    enum: ["all", "global", "comic"],
+    description: "Style library partition (style.list supports all/global/comic; style.setReferences supports global/comic)",
+  },
   onlyIssues: {
     type: "boolean",
     description: "Return only shots with unresolved review issues or failures",
@@ -231,7 +240,7 @@ const inputs = {
   "draft.get": ["draftId"],
   "draft.overview": ["draftId"],
   "draft.query": ["draftId", "entity", "episodeId?", "offset?", "limit?", "view?"],
-  "draft.context": ["draftId", "episodeId?", "shotIds?", "includeAllAssets?"],
+  "draft.context": ["draftId", "episodeId?", "shotIds?", "includeAllAssets?", "includeEpisodeText?"],
   "draft.rows": ["draftId", "entities"],
   "draft.apply": ["commandId", "draftId", "commands", "origin?"],
   "draft.create": ["draft"],
@@ -261,7 +270,8 @@ const inputs = {
   "videoReview.run": ["draftId", "requestId", "mode", "shotIds?", "reviewKeys?", "limit?"],
   "videoReview.acknowledge": ["draftId", "shotId", "variantId"],
   "videoReview.dismiss": ["draftId", "shotId?", "variantId?", "issueId?", "issues?", "dismissed?"],
-  "style.setReferences": ["styleId", "refImages"],
+  "style.list": ["library?"],
+  "style.setReferences": ["styleId", "refImages", "library?"],
   "channels.get": ["providerId"],
   "channels.create": [
     "providerId",

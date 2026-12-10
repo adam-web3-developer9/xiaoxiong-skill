@@ -161,3 +161,55 @@ test("CLI routes draft pack-creative and draft check-prompts using live draft.qu
 
   await fs.rm(tmpDir, { recursive: true, force: true });
 });
+
+test("packCreativeToCommands preserves extended asset fields and emits patchAsset for baseVersion", () => {
+  const { request } = packCreativeToCommands(
+    {
+      assets: [
+        {
+          id: "a-scene-new",
+          type: "scene",
+          name: "旧船坞",
+          scope: "episode",
+          firstSeenEpisodeId: "ep-1",
+          spatialLayout: { scale: "开阔码头", fixedAnchors: ["锈蚀龙门吊"] },
+          prompt: "场景设定图，16:9，锈蚀龙门吊与退潮泥滩",
+        },
+        {
+          id: "a-char-var",
+          type: "character",
+          name: "陆沉（雨衣版）",
+          canonicalName: "陆沉",
+          variantName: "雨衣版",
+          parentAssetId: "a1",
+          scope: "common",
+          prompt: "角色设定表，3:2，八格拼版，身穿破旧暗灰油布雨衣",
+        },
+        {
+          id: "a1",
+          baseVersion: 3,
+          prompt: "更新后的陆沉生图提示词",
+          description: "补充脸部伤痕细节",
+        },
+      ],
+    },
+    { commandId: "cmd-assets-1", draftId: "draft-1" },
+    ASSETS,
+  );
+  const patchCmd = request.commands.find((c) => c.op === "patchAsset");
+  assert.deepEqual(patchCmd, {
+    op: "patchAsset",
+    assetId: "a1",
+    fields: { prompt: "更新后的陆沉生图提示词", description: "补充脸部伤痕细节" },
+    baseVersion: 3,
+  });
+  const insertCmd = request.commands.find((c) => c.op === "insertAssets");
+  assert.equal(insertCmd.assets.length, 2);
+  assert.deepEqual(insertCmd.assets[0].spatialLayout, {
+    scale: "开阔码头",
+    fixedAnchors: ["锈蚀龙门吊"],
+  });
+  assert.equal(insertCmd.assets[0].firstSeenEpisodeId, "ep-1");
+  assert.equal(insertCmd.assets[1].parentAssetId, "a1");
+  assert.equal(insertCmd.assets[1].variantName, "雨衣版");
+});

@@ -65,7 +65,7 @@ export type EpisodeAssetManifest = {
   updatedAt?: string;
 };
 
-export type EpisodeSpeakerAssetIssueKind = 'not-in-manifest';
+export type EpisodeSpeakerAssetIssueKind = 'not-in-manifest' | 'missing-from-catalog';
 
 export type EpisodeSpeakerAssetIssueRecord = {
   /** 规范化后的角色名，同一集内唯一。 */
@@ -106,7 +106,7 @@ export type Shot = {
   status?: string;
   /** null 表示人工取消标记；缺省才兼容旧视频候选审核。 */
   approved?: boolean | null;
-  /** 视频审看的第三个选项：能用但要手动修剪。导出剪映时列进《需要修剪.md》并在导出弹窗里提示。 */
+  /** 视频审看的第三个选项：能用但要手动修剪。导出弹窗提示数量，任务详情列出时间。 */
   trimRequired?: boolean;
   videoPromptValidation?: unknown;
   visualThesis?: string;
@@ -370,6 +370,8 @@ export type MediaVariant = {
   approvedAt?: string;
   version?: number;
   aspectRatio?: string;
+  width?: number;
+  height?: number;
   batchId?: string;
   approvalStatus?: 'draft' | 'approved' | 'rejected' | string;
   assetReferenceBindings?: ShotAssetReferenceBinding[];

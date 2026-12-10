@@ -47,7 +47,7 @@ xiaoxiong batch estimate --file batch.json
 
 `prepare` 只在本地生成 `{draftId,run}`，不连接应用、不生成任务、不收费。`--output` 写出的 JSON 可直接交给 estimate/start；省略时返回普通 `{ok:true,result}`。开始后保留该文件及其中的 runId；不要用新的 prepare 代替结果未知的开始请求。
 
-`storyboardMode` 支持 `max15`、`max30`、`greedy15`、`greedy30`，省略使用 **CLI 的 max15 默认**。prepare 不自动读取应用默认。要沿用项目方式，读取 `draft get` 的 `effectiveGenerationSettings.storyboardTargetDuration/storyboardGreedy`，将 15/30 与 false/true 对应为 max15/max30/greedy15/greedy30；该有效值由宿主合并项目覆盖与全局设置。原 `globalGenSettings` 只表示项目覆盖，缺字段/null 可以表示继承，不能判断项目未设置。旧版应用未返回有效值时保持未知，在应用确认后显式填写，不能把 CLI 默认冒称项目设置。模式对应 run 的 `storyboardDuration=15/30`、`storyboardForceMax=true` 和 `storyboardGreedy=false/true`。
+`storyboardMode` 支持 `max<N>` 与 `greedy<N>`（`N` 为 `>=3` 的整数秒数，常用如 `max15`、`max30`、`greedy15`、`greedy30` 及任意自定义秒数如 `max20`、`greedy12`），省略使用 **CLI 的 max15 默认**。prepare 不自动读取应用默认。要沿用项目方式，读取 `draft context` 或 `draft overview`/`draft get` 的 `effectiveGenerationSettings.storyboardTargetDuration/storyboardGreedy`，按 `max<N>` / `greedy<N>` 拼装即可；该有效值由宿主合并项目覆盖与全局设置。原 `globalGenSettings` 只表示项目覆盖，缺字段/null 可以表示继承，不能判断项目未设置。旧版应用未返回有效值时保持未知，在应用确认后显式填写，不能把 CLI 默认冒称项目设置。模式对应 run 的 `storyboardDuration=N`、`storyboardForceMax=true` 和 `storyboardGreedy=false/true`。
 
 `batch get` 的 `storyboardDuration/storyboardForceMax/storyboardGreedy/storyboardEnabled` 是本轮保存的配置，可以与当前项目默认不同；字段仅在宿主记录存在时返回。旧版公共投影会漏掉这些字段，缺失不能推断为 15 秒、非贪心或项目未设置。应用源码补齐接口后须正常构建更新，CLI 无法从缺失响应还原本轮配置。
 
